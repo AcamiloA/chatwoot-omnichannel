@@ -1,0 +1,142 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+
+  users         User[]
+  inboxes       Inbox[]
+  contacts      Contact[]
+  conversations Conversation[]
+  labels        Label[]
+  }
+
+model User {
+  id        String   @id @default(uuid())
+  accountId String
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id])
+  agent   Agent?
+}
+
+model Agent {
+  id     String @id @default(uuid())
+  userId String @unique
+
+  user        User         @relation(fields: [userId], references: [id])
+  assignments Assignment[]
+}
+
+model Inbox {
+  id        String   @id @default(uuid())
+  accountId String
+  name      String
+  createdAt DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id])
+  channel Channel?
+  conversations Conversation[]
+}
+
+model Channel {
+  id       String @id @default(uuid())
+  inboxId  String @unique
+  type     String
+  config   Json?
+
+  inbox Inbox @relation(fields: [inboxId], references: [id])
+}
+
+model Contact {
+  id        String   @id @default(uuid())
+  accountId String
+  name      String?
+  email     String?
+  createdAt DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id])
+  identities ContactIdentity[]
+  conversations Conversation[]
+}
+
+model ContactIdentity {
+  id        String @id @default(uuid())
+  contactId String
+  type      String
+  value     String
+
+  contact Contact @relation(fields: [contactId], references: [id])
+
+  @@unique([type, value])
+}
+
+model Conversation {
+  id        String   @id @default(uuid())
+  accountId String
+  inboxId   String
+  contactId String
+  status    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id])
+  inbox   Inbox   @relation(fields: [inboxId], references: [id])
+  contact Contact @relation(fields: [contactId], references: [id])
+
+  messages     Message[]
+  assignment   Assignment?
+  labels       ConversationLabel[]
+
+  @@index([accountId, inboxId, contactId])
+}
+
+model Message {
+  id            String   @id @default(uuid())
+  conversationId String
+  content       String
+  senderType    String
+  createdAt     DateTime @default(now())
+
+  conversation  Conversation @relation(fields: [conversationId], references: [id])
+}
+
+model Assignment {
+  id             String @id @default(uuid())
+  conversationId String @unique
+  agentId        String
+
+  conversation Conversation @relation(fields: [conversationId], references: [id])
+  agent        Agent       @relation(fields: [agentId], references: [id])
+}
+
+model Label {
+  id        String @id @default(uuid())
+  name      String
+  accountId String
+
+  account Account @relation(fields: [accountId], references: [id])
+  conversations ConversationLabel[]
+}
+
+model ConversationLabel {
+  id             String @id @default(uuid())
+  conversationId String
+  labelId        String
+
+  conversation Conversation @relation(fields: [conversationId], references: [id])
+  label        Label        @relation(fields: [labelId], references: [id])
+
+  @@unique([conversationId, labelId])
+}
+
