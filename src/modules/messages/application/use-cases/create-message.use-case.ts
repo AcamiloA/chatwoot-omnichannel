@@ -1,10 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaMessageRepository } from '../../infrastructure/repositories/prisma-message.repository';
 import { EventBus } from '../../../../shared/domain/events/event-bus';
 import { MessageCreatedEvent } from '../../domain/events/message-created.event';
 import { ConversationRepository } from '../../../conversations/domain/repositories/conversation.repository';
-import { ConflictException } from '@nestjs/common';
-
+import { ConversationStatus } from '../../../conversations/domain/value-objects/conversation-status.enum';
 @Injectable()
 export class CreateMessageUseCase {
     constructor(
@@ -24,19 +23,44 @@ export class CreateMessageUseCase {
             throw new Error('Conversation not found');
         }
 
-        if (conversation.status !== 'open') {
-            throw new ConflictException('Conversation is closed');
+        let activeConversation = conversation;
+
+        if (conversation.status === ConversationStatus.CLOSED) {
+            const existingOpen = await this.conversationRepository.findOpen(
+                conversation.accountId,
+                conversation.inboxId,
+                conversation.contactId,
+            );
+
+            if (existingOpen) {
+                activeConversation = existingOpen;
+            } else {
+                activeConversation = await this.conversationRepository.create({
+                    accountId: conversation.accountId,
+                    inboxId: conversation.inboxId,
+                    contactId: conversation.contactId,
+                    status: ConversationStatus.OPEN,
+                });
+            }
         }
-        const message = await this.messageRepository.create(dto);
+
+        if (activeConversation.status !== ConversationStatus.OPEN) {
+            throw new BadRequestException('Conversation is closed');
+        }
+
+        const message = await this.messageRepository.create({
+            ...dto,
+            conversationId: activeConversation.id,
+        });
 
         this.eventBus.publish(
             new MessageCreatedEvent(
                 message.id,
-                message.conversationId,
+                activeConversation.id,
                 message.content,
                 message.senderType,
                 message.createdAt,
-            ),
+            )
         );
 
         return message;

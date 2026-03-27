@@ -9,31 +9,70 @@ import { CreateConversationUseCase } from './application/use-cases/create-conver
 import { PrismaConversationRepository } from './infrastructure/repositories/prisma-conversation.repository';
 import { ConversationsController } from './interfaces/http/conversations.controller';
 import { ConversationRepository } from './domain/repositories/conversation.repository';
+import { JwtModule } from '@nestjs/jwt';
+import { ConversationParticipantRepository } from './domain/repositories/conversation-participant.repository';
+import { PrismaConversationParticipantRepository } from './infrastructure/repositories/prisma-conversation-participant.repository';
+import { AgentRepository } from './domain/repositories/agent.repository';
+import { PrismaAgentRepository } from './infrastructure/repositories/prisma-agent.repository';
+import { AssignmentsModule } from '../assignments/assignments.module';
+import { ConversationAssignedHandler } from './application/event-handlers/conversation-assigned.handler';
+import { ConversationAssignedEvent } from './domain/events/conversation-assigned.event';
+import { ReassignConversationUseCase } from './application/use-cases/reassign-conversation.use-case';
+import { ConversationQueueRepository } from './domain/repositories/conversation-queue.repository';
+import { PrismaConversationQueueRepository } from './infrastructure/repositories/prisma-conversation-queue.repository';
+import { TakeConversationUseCase } from './application/use-cases/take-conversation.use-case';
 
 @Module({
-    imports: [PrismaModule, EventBusModule],
+    imports: [
+        PrismaModule,
+        EventBusModule,
+        AssignmentsModule,
+        JwtModule.register({
+            secret: 'secret',
+        }),
+    ],
     controllers: [ConversationsController],
     providers: [
         ConversationsGateway,
         ConversationCreatedHandler,
+        ConversationAssignedHandler,
+        ReassignConversationUseCase,
         CreateConversationUseCase,
+        TakeConversationUseCase,
         {
             provide: ConversationRepository,
             useClass: PrismaConversationRepository,
         },
+        {
+            provide: ConversationParticipantRepository,
+            useClass: PrismaConversationParticipantRepository,
+        },
+        {
+            provide: AgentRepository,
+            useClass: PrismaAgentRepository,
+        },
+        {
+            provide: ConversationQueueRepository,
+            useClass: PrismaConversationQueueRepository,
+        },
     ],
     exports: [
         ConversationsGateway,
-        ConversationRepository
+        ConversationRepository,
+        ConversationParticipantRepository,
+        ConversationQueueRepository,
+        AgentRepository,
     ],
 })
 export class ConversationsModule implements OnModuleInit {
     constructor(
         private readonly eventBus: EventBus,
         private readonly handler: ConversationCreatedHandler,
+        private readonly assignedHandler: ConversationAssignedHandler
     ) { }
 
     onModuleInit() {
         this.eventBus.subscribe(ConversationCreatedEvent.name, this.handler);
+        this.eventBus.subscribe(ConversationAssignedEvent.name, this.assignedHandler,);
     }
 }

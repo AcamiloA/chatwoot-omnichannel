@@ -6,15 +6,28 @@ import { Conversation } from '../../domain/entities/conversation.entity';
 import { ConversationStatus } from '../../domain/value-objects/conversation-status.enum';
 import { EventBus } from '../../../../shared/domain/events/event-bus';
 import { ConversationCreatedEvent } from '../../domain/events/conversation-created.event';
+import { ConversationParticipantRepository } from '../../domain/repositories/conversation-participant.repository';
+import { AgentRepository } from '../../domain/repositories/agent.repository';
+import { AssignmentRepository } from '../../../assignments/domain/repositories/assignment.repository';
+import { ConversationAssignedEvent } from '../../domain/events/conversation-assigned.event';
+import { AssignmentHistoryRepository } from '../../../assignments/domain/repositories/assignment-history.repository';
+import { ConversationQueueRepository } from '../../domain/repositories/conversation-queue.repository';
+
 
 @Injectable()
 export class CreateConversationUseCase {
     constructor(
         private readonly conversationRepository: ConversationRepository,
+        private readonly participantRepository: ConversationParticipantRepository,
+        private readonly agentRepository: AgentRepository,
+        private readonly assignmentRepository: AssignmentRepository,
+        private readonly historyRepository: AssignmentHistoryRepository,
         private readonly eventBus: EventBus,
+        private readonly queueRepository: ConversationQueueRepository,
     ) { }
 
     async execute(dto: CreateConversationDto): Promise<Conversation> {
+
         const existing = await this.conversationRepository.findActiveByContact(
             dto.accountId,
             dto.inboxId,
@@ -36,6 +49,47 @@ export class CreateConversationUseCase {
                 status: ConversationStatus.OPEN,
             });
 
+            const agents = await this.agentRepository.findAvailable(dto.accountId);
+
+            if (agents.length > 0) {
+                const selected = agents[Math.floor(Math.random() * agents.length)];
+
+                await this.participantRepository.create({
+                    conversationId: conversation.id,
+                    userId: selected.id,
+                    role: 'agent',
+                });
+
+                await this.assignmentRepository.upsert({
+                    conversationId: conversation.id,
+                    agentId: selected.id,
+                });
+
+                await this.historyRepository.create({
+                    conversationId: conversation.id,
+                    agentId: selected.id,
+                    assignedAt: new Date(),
+                });
+
+                await this.eventBus.publish(
+                    new ConversationAssignedEvent({
+                        conversationId: conversation.id,
+                        agentId: selected.id,
+                        assignedAt: new Date(),
+                    }),
+                );
+
+            } else {
+                // NO HAY AGENTES
+                await this.queueRepository.enqueue(conversation.id);
+            }
+
+            await this.participantRepository.create({
+                conversationId: conversation.id,
+                userId: dto.contactId,
+                role: 'user',
+            });
+
             this.eventBus.publish(
                 new ConversationCreatedEvent(
                     conversation.id,
@@ -53,7 +107,7 @@ export class CreateConversationUseCase {
                 error.code === 'P2002'
             ) {
                 throw new BadRequestException(
-                    'Conflicto real: índice único violado',
+                    'Conflicto: índice único violado',
                 );
             }
 

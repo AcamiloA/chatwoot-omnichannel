@@ -1,10 +1,17 @@
-import { Body, Controller, Post, Query, Get } from '@nestjs/common';
+import { Body, Controller, Post, Query, Get, Param } from '@nestjs/common';
 import { CreateMessageUseCase } from '../../application/use-cases/create-message.use-case';
+import { PrismaService } from '../../../../shared/infrastructure/database/prisma/prisma.service';
+import { GetMessagesByConversationUseCase } from '../../application/use-cases/get-messages-by-conversation.use-case';
+
+
 
 @Controller('messages')
 export class MessagesController {
     constructor(
         private readonly createMessage: CreateMessageUseCase,
+        private readonly prisma: PrismaService,
+        private readonly getMessagesByConversation: GetMessagesByConversationUseCase,
+
     ) { }
 
     @Post()
@@ -25,7 +32,7 @@ export class MessagesController {
         @Query('limit') limit = 20,
         @Query('cursor') cursor?: string,
     ) {
-        return this.prisma.message.findMany({
+        const messages = await this.prisma.message.findMany({
             where: { conversationId },
             orderBy: { createdAt: 'desc' },
             take: Number(limit),
@@ -34,5 +41,13 @@ export class MessagesController {
                 cursor: { id: cursor },
             }),
         });
+        return messages.reverse();
+    }
+
+    @Get('conversation/:conversationId')
+    async getByConversation(
+        @Param('conversationId') conversationId: string,
+    ) {
+        return this.getMessagesByConversation.execute(conversationId);
     }
 }

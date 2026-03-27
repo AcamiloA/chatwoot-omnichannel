@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "Agent" ADD COLUMN     "isActive" BOOLEAN NOT NULL DEFAULT true;

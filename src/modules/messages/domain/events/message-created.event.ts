@@ -1,9 +1,15 @@
-export class MessageCreatedEvent {
+import { DomainEvent } from 'src/shared/domain/events/event-bus';
+
+export class MessageCreatedEvent implements DomainEvent {
+    static readonly name = 'message.created';
+
     constructor(
-        public readonly id: string,
-        public readonly conversationId: string,
-        public readonly content: string,
-        public readonly senderType: string,
-        public readonly createdAt: Date,
+        public readonly payload: {
+            messageId: string;
+            conversationId: string;
+            content: string;
+            senderType: string;
+            createdAt: Date;
+        },
     ) { }
 }

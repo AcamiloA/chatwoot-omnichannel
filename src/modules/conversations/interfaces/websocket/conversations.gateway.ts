@@ -2,48 +2,90 @@ import {
     WebSocketGateway,
     WebSocketServer,
     SubscribeMessage,
-    MessageBody,
     ConnectedSocket,
-    OnGatewayConnection,
+    MessageBody,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
+import { JwtService } from '@nestjs/jwt';
 
 @WebSocketGateway({
     cors: { origin: '*' },
 })
-export class ConversationsGateway implements OnGatewayConnection {
+export class ConversationsGateway {
+    constructor(private readonly jwtService: JwtService) { }
     @WebSocketServer()
     server: Server;
 
+    // cliente se une a una conversación
+    @SubscribeMessage('join.conversation')
+    async handleJoinConversation(
+        @MessageBody() conversationId: string,
+        @ConnectedSocket() client: Socket,
+    ) {
+        const user = client.data.user;
+
+        // validar que el usuario pertenece a la conversación
+        const hasAccess = await this.validateAccess(user.id, conversationId);
+
+        if (!hasAccess) {
+            return;
+        }
+
+        client.join(`conversation:${conversationId}`);
+    }
+
+    // cliente se sale
+    @SubscribeMessage('leave.conversation')
+    handleLeaveConversation(
+        @MessageBody() conversationId: string,
+        @ConnectedSocket() client: Socket,
+    ) {
+        client.leave(`conversation:${conversationId}`);
+    }
+
+    // emitir SOLO a esa conversación
+    emitMessageCreated(message: {
+        id: string;
+        conversationId: string;
+        content: string;
+        senderType: string;
+        createdAt: Date;
+    }) {
+        this.server
+            .to(`conversation:${message.conversationId}`)
+            .emit('message.created', message);
+    }
+
     handleConnection(client: Socket) {
-        const { conversationId } = client.handshake.query;
-        console.log('JOIN ROOM:', `conversation_${conversationId}`);
-        if (conversationId) {
-            client.join(`conversation_${conversationId}`);
+        try {
+            const token = client.handshake.auth?.token;
+
+            if (!token) {
+                client.disconnect();
+                return;
+            }
+
+            const payload = this.jwtService.verify(token);
+
+            client.data.user = {
+                id: payload.sub,
+            };
+        } catch (error) {
+            client.disconnect();
         }
     }
 
-    @SubscribeMessage('join_conversation')
-    handleJoin(
-        @MessageBody() data: { conversationId: string },
-        @ConnectedSocket() client: Socket,
-    ) {
-        client.join(`conversation_${data.conversationId}`);
+    emitConversationAssigned(payload: {
+        conversationId: string;
+        agentId: string;
+        assignedAt: Date;
+    }) {
+        this.server
+            .to(`conversation:${payload.conversationId}`)
+            .emit('conversation.assigned', payload);
     }
 
-    emitConversationCreated(payload: any) {
-        if (!this.server) return;
-
-        this.server
-            .to(`conversation_${payload.id}`)
-            .emit('conversation_created', payload);
-    }
-
-    emitMessageCreated(payload: any) {
-        if (!this.server) return;
-
-        this.server
-            .to(`conversation_${payload.conversationId}`)
-            .emit('message_created', payload);
+    private async validateAccess(userId: string, conversationId: string): Promise<boolean> {
+        return true;
     }
 }

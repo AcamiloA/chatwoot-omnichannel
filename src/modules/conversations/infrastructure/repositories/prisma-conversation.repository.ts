@@ -23,8 +23,30 @@ export class PrismaConversationRepository implements ConversationRepository {
     }
 
     async findById(id: string): Promise<Conversation | null> {
-        const result = await this.prisma.conversation.findUnique({
+        const data = await this.prisma.conversation.findUnique({
             where: { id },
+        });
+
+        if (!data) return null;
+
+        return this.toDomain(data);
+    }
+
+    async findOpen(
+        accountId: string,
+        inboxId: string,
+        contactId: string,
+    ): Promise<Conversation | null> {
+        const result = await this.prisma.conversation.findFirst({
+            where: {
+                accountId,
+                inboxId,
+                contactId,
+                status: ConversationStatus.OPEN,
+            },
+            orderBy: {
+                createdAt: 'desc',
+            },
         });
 
         return result ? this.toDomain(result) : null;
