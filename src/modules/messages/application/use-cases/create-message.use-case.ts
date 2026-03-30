@@ -4,6 +4,8 @@ import { EventBus } from '../../../../shared/domain/events/event-bus';
 import { MessageCreatedEvent } from '../../domain/events/message-created.event';
 import { ConversationRepository } from '../../../conversations/domain/repositories/conversation.repository';
 import { ConversationStatus } from '../../../conversations/domain/value-objects/conversation-status.enum';
+import { SenderType } from '../../domain/value-objects/sender-type.enum';
+
 @Injectable()
 export class CreateMessageUseCase {
     constructor(
@@ -49,20 +51,46 @@ export class CreateMessageUseCase {
         }
 
         const message = await this.messageRepository.create({
-            ...dto,
             conversationId: activeConversation.id,
+            content: dto.content,
+            senderType: this.mapSenderType(dto.senderType),
         });
 
+        // actualizar actividad de la conversación
+        await this.conversationRepository.updateLastActivity(activeConversation.id);
+
         this.eventBus.publish(
-            new MessageCreatedEvent(
-                message.id,
-                activeConversation.id,
-                message.content,
-                message.senderType,
-                message.createdAt,
-            )
+            new MessageCreatedEvent({
+                messageId: message.id,
+                conversationId: activeConversation.id,
+                content: message.content,
+                senderType: message.senderType,
+                createdAt: message.createdAt,
+            })
         );
 
-        return message;
+        // reactivar cola si el mensaje viene del contacto
+        if (message.senderType === SenderType.USER) {
+            {
+                const hasAssignment = await this.conversationRepository.hasAssignment(activeConversation.id);
+
+                if (!hasAssignment) {
+                    await this.conversationRepository.enqueue(activeConversation.id);
+                }
+            }
+
+
+            return message;
+        }
+
     }
+
+    private mapSenderType(value: string): SenderType {
+        if (!Object.values(SenderType).includes(value as SenderType)) {
+            throw new BadRequestException('Invalid senderType');
+        }
+
+        return value as SenderType;
+    }
+
 }

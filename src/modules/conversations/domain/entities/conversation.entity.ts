@@ -5,6 +5,7 @@ export class Conversation {
   accountId: string;
   inboxId: string;
   contactId: string;
+  priority: number;
   status: ConversationStatus;
   createdAt: Date;
   updatedAt: Date;

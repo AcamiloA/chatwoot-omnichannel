@@ -80,8 +80,9 @@ export class CreateConversationUseCase {
                 );
 
             } else {
-                // NO HAY AGENTES
-                await this.queueRepository.enqueue(conversation.id);
+                const priority = this.calculatePriority(dto);
+
+                await this.queueRepository.enqueue(conversation.id, priority);
             }
 
             await this.participantRepository.create({
@@ -113,5 +114,11 @@ export class CreateConversationUseCase {
 
             throw error;
         }
+    }
+
+    private calculatePriority(dto: CreateConversationDto): number {
+        if (dto.inboxId === 'vip') return 10;
+        if (dto.inboxId === 'support') return 5;
+        return 0;
     }
 }

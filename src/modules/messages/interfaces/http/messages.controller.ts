@@ -2,6 +2,7 @@ import { Body, Controller, Post, Query, Get, Param } from '@nestjs/common';
 import { CreateMessageUseCase } from '../../application/use-cases/create-message.use-case';
 import { PrismaService } from '../../../../shared/infrastructure/database/prisma/prisma.service';
 import { GetMessagesByConversationUseCase } from '../../application/use-cases/get-messages-by-conversation.use-case';
+import { SenderType } from '../../domain/value-objects/sender-type.enum';
 
 
 
@@ -20,7 +21,7 @@ export class MessagesController {
         body: {
             conversationId: string;
             content: string;
-            senderType: string;
+            senderType: SenderType;
         },
     ) {
         return this.createMessage.execute(body);

@@ -70,12 +70,57 @@ export class PrismaConversationRepository implements ConversationRepository {
         return result ? this.toDomain(result) : null;
     }
 
+    async findNextUnassigned(accountId: string) {
+        const data = await this.prisma.conversation.findFirst({
+            where: {
+                accountId,
+                status: 'OPEN',
+                assignment: null,
+            },
+            orderBy: [
+                { createdAt: 'asc' },
+            ],
+        });
+
+        if (!data) return null;
+
+        return this.toDomain(data);
+    }
+
+    async updateLastActivity(conversationId: string): Promise<void> {
+        await this.prisma.conversation.update({
+            where: { id: conversationId },
+            data: { updatedAt: new Date() },
+        });
+    }
+
+    async hasAssignment(conversationId: string): Promise<boolean> {
+        const result = await this.prisma.conversation.findUnique({
+            where: { id: conversationId },
+            select: { assignment: true },
+        });
+
+        return !!result?.assignment;
+    }
+
+    async enqueue(conversationId: string): Promise<void> {
+        await this.prisma.conversationQueue.upsert({
+            where: { conversationId },
+            update: {},
+            create: {
+                conversationId,
+                priority: 0,
+            },
+        });
+    }
+
     private toDomain(data: any): Conversation {
         return {
             id: data.id,
             accountId: data.accountId,
             inboxId: data.inboxId,
             contactId: data.contactId,
+            priority: data.priority,
             status: data.status as ConversationStatus,
             createdAt: data.createdAt,
             updatedAt: data.updatedAt,

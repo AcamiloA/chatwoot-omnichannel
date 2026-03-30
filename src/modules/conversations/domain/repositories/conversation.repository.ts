@@ -5,7 +5,11 @@ import { ConversationStatus } from '../value-objects/conversation-status.enum';
 export abstract class ConversationRepository {
 
   abstract create(data: CreateConversationDto): Promise<Conversation>;
-  abstract findById(id: string): Promise<Conversation | null>;  
+  abstract findById(id: string): Promise<Conversation | null>;
+  abstract findNextUnassigned(accountId: string): Promise<Conversation | null>;
+  abstract updateLastActivity(conversationId: string): Promise<void>;
+  abstract hasAssignment(conversationId: string): Promise<boolean>;
+  abstract enqueue(conversationId: string): Promise<void>;
 
   abstract findActiveByContact(
     accountId: string,

@@ -21,6 +21,11 @@ import { ReassignConversationUseCase } from './application/use-cases/reassign-co
 import { ConversationQueueRepository } from './domain/repositories/conversation-queue.repository';
 import { PrismaConversationQueueRepository } from './infrastructure/repositories/prisma-conversation-queue.repository';
 import { TakeConversationUseCase } from './application/use-cases/take-conversation.use-case';
+import { QueueEscalationService } from './application/services/queue-escalation.service';
+import { QueueEscalationScheduler } from './infrastructure/schedulers/queue-escalation.scheduler';
+import { QueueAgingService } from './application/services/queue-aging.service';
+import { QueueAgingScheduler } from './infrastructure/schedulers/queue-aging.scheduler';
+import { ScheduleModule } from '@nestjs/schedule';
 
 @Module({
     imports: [
@@ -30,6 +35,7 @@ import { TakeConversationUseCase } from './application/use-cases/take-conversati
         JwtModule.register({
             secret: 'secret',
         }),
+        ScheduleModule.forRoot(),
     ],
     controllers: [ConversationsController],
     providers: [
@@ -39,6 +45,10 @@ import { TakeConversationUseCase } from './application/use-cases/take-conversati
         ReassignConversationUseCase,
         CreateConversationUseCase,
         TakeConversationUseCase,
+        QueueEscalationService,
+        QueueEscalationScheduler,
+        QueueAgingService,
+        QueueAgingScheduler,
         {
             provide: ConversationRepository,
             useClass: PrismaConversationRepository,
